@@ -28,7 +28,7 @@ export default function WorkPermits() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const isContractor = user?.role === 'Contractor'
-  const canCreate = ['Contractor', 'SuperAdmin'].includes(user?.role || '')
+  const canCreate = ['Contractor', 'PSO', 'SuperAdmin'].includes(user?.role || '')
   const isApprover = ['PIC', 'PSO', 'EIC'].includes(user?.role || '')
 
   // Initial filters can come from the URL (e.g. clicking a Work Permits card on the dashboard).
@@ -123,10 +123,10 @@ export default function WorkPermits() {
       </div>
 
       {/* Scope tabs (approvers/contractors) */}
-      {(isApprover || isContractor) && (
+      {(isApprover || canCreate) && user?.role !== 'SuperAdmin' && (
         <div className="inline-flex rounded-xl bg-gray-100 p-1">
           <button onClick={() => setScope('')} className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${scope === '' ? 'bg-white shadow-sm text-indigo-600' : 'text-gray-500 hover:text-gray-700'}`}>All</button>
-          {isContractor && <button onClick={() => setScope('mine')} className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${scope === 'mine' ? 'bg-white shadow-sm text-indigo-600' : 'text-gray-500 hover:text-gray-700'}`}>My Permits</button>}
+          {canCreate && <button onClick={() => setScope('mine')} className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${scope === 'mine' ? 'bg-white shadow-sm text-indigo-600' : 'text-gray-500 hover:text-gray-700'}`}>My Permits</button>}
           {isApprover && <button onClick={() => setScope('to_approve')} className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${scope === 'to_approve' ? 'bg-white shadow-sm text-indigo-600' : 'text-gray-500 hover:text-gray-700'}`}>To Approve</button>}
         </div>
       )}

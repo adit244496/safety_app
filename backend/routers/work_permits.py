@@ -22,7 +22,7 @@ router = APIRouter(prefix="/api/work-permits", tags=["work-permits"])
 # Public address of the app, used for the "View permit" link in emails.
 APP_URL = os.getenv("APP_URL", "https://neoshe.ambujaneotia.com").rstrip("/")
 
-CREATE_ROLES = {"Contractor", "SuperAdmin"}   # contractors submit permits; SuperAdmin may also create
+CREATE_ROLES = {"Contractor", "PSO", "SuperAdmin"}   # contractors and PSO raise permits; SuperAdmin may also create
 APPROVER_ROLES = {"PIC", "PSO", "EIC"}
 ADMIN_ROLES = {"SuperAdmin", "Admin"}
 
@@ -868,7 +868,7 @@ def add_permit_comment(permit_id: int, body: CommentBody, db: Session = Depends(
 @router.post("/", status_code=201)
 def create_permit(body: PermitBody, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     if user.role not in CREATE_ROLES:
-        raise HTTPException(403, "Only contractors (or a SuperAdmin) can create work permits")
+        raise HTTPException(403, "Only contractors, PSO or a SuperAdmin can create work permits")
 
     p = models.WorkPermit(permit_no=generate_permit_no(db, body.project_id), created_by=user.id, status="Draft")
     _apply_body(p, body, db)
@@ -930,6 +930,8 @@ def approve_permit(permit_id: int, db: Session = Depends(get_db), user: models.U
         raise HTTPException(400, f"Permit is '{p.status}', not awaiting approval")
     if not _can_approve(p, user):
         raise HTTPException(403, "Only an assigned PIC / PSO / EIC can approve this permit")
+    if p.created_by == user.id and user.role not in ADMIN_ROLES:
+        raise HTTPException(403, "You raised this permit — another assigned PIC / PSO / EIC must approve it")
     p.status = "Approved"
     p.approved_by = user.id
     p.approver_role = user.role

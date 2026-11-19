@@ -1,7 +1,15 @@
+import os
+import time
+
+# All timestamps (datetime.now / date.today) are India time, whatever zone the server
+# is set to — the frontend reads stored times as IST. Must run before other imports.
+os.environ["TZ"] = os.getenv("APP_TZ", "Asia/Kolkata")
+if hasattr(time, "tzset"):
+    time.tzset()
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-import os
 
 from database import init_db, SessionLocal, DATABASE_URL
 from seed import seed_data

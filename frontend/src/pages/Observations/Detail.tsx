@@ -704,7 +704,12 @@ export default function ObservationDetail() {
               {isRiskNA(obs) && <span className="badge border bg-teal-50 text-teal-700 border-teal-200">Risk: Not applicable</span>}
             </div>
             <p className="text-xs text-gray-500 mt-1">
-              {obs.created_by_name} &nbsp;·&nbsp; {fmtDateTime(obs.created_at)}
+              {obs.created_by_name} &nbsp;·&nbsp;{' '}
+              <span title={obs.created_at ? `Logged in the app: ${fmtDateTime(obs.created_at)}` : undefined}>
+                {obs.obs_date
+                  ? (obs.obs_time ? fmtDateTime(`${obs.obs_date} ${obs.obs_time}`) : fmtDate(obs.obs_date))
+                  : fmtDateTime(obs.created_at)}
+              </span>
               {targetText && (
                 <> &nbsp;·&nbsp; <span className="text-gray-400">Target:</span> <span className="font-medium text-gray-600">{targetText}</span>
                   {targetBadge && (

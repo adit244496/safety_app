@@ -8,7 +8,14 @@ load_dotenv()
 _default_db = f"sqlite:///{os.path.join(os.path.dirname(__file__), 'safety.db')}"
 DATABASE_URL = os.getenv("DATABASE_URL", _default_db)
 
-_connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+# The app stores India-time timestamps without a zone. On Postgres, columns of type
+# "timestamp with time zone" read such values in the session's zone, so the session
+# must be India time too (the database default here is UTC).
+APP_TZ = os.getenv("APP_TZ", "Asia/Kolkata")
+if DATABASE_URL.startswith("sqlite"):
+    _connect_args = {"check_same_thread": False}
+else:
+    _connect_args = {"options": f"-c timezone={APP_TZ}"}
 
 engine = create_engine(DATABASE_URL, connect_args=_connect_args, echo=False)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
@@ -162,3 +169,25 @@ def init_db():
         # Another worker already created the tables (race condition with --workers 2)
         pass
     _run_migrations()
+    _fix_utc_saved_timestamps()
+
+
+def _fix_utc_saved_timestamps():
+    """One-off: before the session was set to India time, India times were saved into
+    "timestamp with time zone" columns as if they were UTC — 5h30m too late. Shift them
+    back once. Guarded by a marker row and an advisory lock (several workers start at once)."""
+    if not DATABASE_URL.startswith("postgres"):
+        return
+    with engine.begin() as conn:
+        conn.execute(text("SELECT pg_advisory_xact_lock(20261120)"))
+        conn.execute(text("CREATE TABLE IF NOT EXISTS app_data_fixes (name VARCHAR PRIMARY KEY, applied_at TIMESTAMP)"))
+        if conn.execute(text("SELECT 1 FROM app_data_fixes WHERE name = 'ist_saved_as_utc'")).first():
+            return
+        cols = conn.execute(text(
+            "SELECT table_name, column_name FROM information_schema.columns "
+            "WHERE table_schema = current_schema() AND data_type = 'timestamp with time zone'"
+        )).fetchall()
+        for table, column in cols:
+            conn.execute(text(f"UPDATE \"{table}\" SET \"{column}\" = \"{column}\" - INTERVAL '5 hours 30 minutes' "
+                              f"WHERE \"{column}\" IS NOT NULL"))
+        conn.execute(text("INSERT INTO app_data_fixes (name, applied_at) VALUES ('ist_saved_as_utc', NOW())"))

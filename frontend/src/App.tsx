@@ -54,11 +54,11 @@ function NoContractorGuard({ children }: { children: React.ReactNode }) {
   return <>{children}</>
 }
 
-// Only contractors (and SuperAdmin) can create/edit work permits
+// Only contractors, PSO (and SuperAdmin) can create/edit work permits
 function PermitFormGuard({ children }: { children: React.ReactNode }) {
   const { user } = useAuth()
   if (!user) return null
-  if (!['Contractor', 'SuperAdmin'].includes(user.role)) return <Navigate to="/work-permits" replace />
+  if (!['Contractor', 'PSO', 'SuperAdmin'].includes(user.role)) return <Navigate to="/work-permits" replace />
   return <>{children}</>
 }
 

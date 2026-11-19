@@ -167,7 +167,8 @@ export default function WorkPermitDetail() {
   // SuperAdmin has full access to every permit action
   const canEdit = (isCreator || isSuper) && ['Draft', 'Declined'].includes(p.status)
   const canDelete = isSuper || (isCreator && ['Draft', 'Declined'].includes(p.status))
-  const canApprove = (isApprover || isSuper) && p.status === 'Pending Approval'
+  // The person who raised a permit can't approve it themselves (admins excepted).
+  const canApprove = (isApprover || isSuper) && p.status === 'Pending Approval' && (!isCreator || isAdmin)
   const canRequestClosure = (isCreator || isAdmin || isSuper) && p.status === 'Approved'
   const canApproveClosure = (isApprover || isSuper) && p.status === 'Closure Requested'
   const canRequestExtension = (isCreator || isSuper) && p.status === 'Approved' && p.extension_status !== 'Requested'
