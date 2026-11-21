@@ -555,8 +555,10 @@ def _permit_base_query(db: Session, user: models.User, scope: Optional[str],
     q = db.query(models.WorkPermit)
     allowed = get_allowed_project_ids(user)
 
-    if user.role not in ADMIN_ROLES:
-        # non-admins: permits they created, are assigned to approve, or within their projects
+    if user.role not in ADMIN_ROLES and (allowed is not None or user.role == "Contractor"):
+        # non-admins: permits they created, are assigned to approve, or within their projects.
+        # Staff with no project assignment see all projects (allowed is None), as elsewhere in
+        # the app; a contractor never sees other contractors' permits that way.
         conds = [
             models.WorkPermit.created_by == user.id,
             models.WorkPermit.pic_user_id == user.id,
@@ -566,7 +568,7 @@ def _permit_base_query(db: Session, user: models.User, scope: Optional[str],
         if allowed:
             conds.append(models.WorkPermit.project_id.in_(allowed))
         q = q.filter(or_(*conds))
-    elif allowed is not None:
+    elif user.role in ADMIN_ROLES and allowed is not None:
         q = q.filter(models.WorkPermit.project_id.in_(allowed))
 
     if scope == "mine":

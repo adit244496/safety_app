@@ -879,7 +879,7 @@ export default function ObservationDetail() {
                       </span>
                       <p className="text-white/80 text-[9px] mt-0.5">{img.uploader_name}</p>
                     </div>
-                    {(user?.role === 'Admin' || img.uploaded_by === user?.id) && (
+                    {(['Admin', 'SuperAdmin'].includes(user?.role || '') || img.uploaded_by === user?.id) && (
                       <button
                         onClick={e => { e.stopPropagation(); deleteImage.mutate(img.id) }}
                         className="absolute top-1.5 right-1.5 w-6 h-6 bg-red-500 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow-sm"
