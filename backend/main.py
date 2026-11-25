@@ -125,6 +125,12 @@ def startup():
         seed_ohs_form(db)
         _seed_risk_labels(db)
         _seed_training_categories(db)
+        try:
+            from routers.work_permits import settle_old_approval_notices
+            settle_old_approval_notices(db)
+        except Exception as exc:  # never block startup on a notification tidy-up
+            db.rollback()
+            print(f"Warning: could not tidy permit notifications: {exc}")
         if not _IS_PROD:
             seed_ease_scores(db)
             seed_dummy_data(db)

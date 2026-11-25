@@ -428,6 +428,34 @@ def _inapp(db: Session, user_ids: list, permit: models.WorkPermit, message: str)
         db.add(models.Notification(user_id=uid, obs_ref=permit.permit_no, message=message, is_read=False))
 
 
+def _settle_approval_notices(db: Session, permit: models.WorkPermit, outcome: str):
+    """Once one approver acts, the other approvers' "awaiting your approval" notices are
+    out of date: reword them to say what happened and mark them read."""
+    stale = f"Work permit {permit.permit_no} awaiting your approval."
+    db.query(models.Notification).filter(
+        models.Notification.obs_ref == permit.permit_no,
+        models.Notification.message == stale,
+    ).update({"message": f"Work permit {permit.permit_no} {outcome} — no action needed.", "is_read": True},
+             synchronize_session=False)
+
+
+def settle_old_approval_notices(db: Session):
+    """Startup clean-up for notices left before the fix: any "awaiting your approval"
+    notice whose permit is no longer pending. Safe to run repeatedly."""
+    W, N = models.WorkPermit, models.Notification
+    done = (db.query(W.permit_no, W.status)
+            .join(N, N.obs_ref == W.permit_no)
+            .filter(W.status != "Pending Approval", N.message.like("Work permit % awaiting your approval."))
+            .distinct().all())
+    for permit_no, status in done:
+        word = {"Approved": "was approved", "Declined": "was declined", "Cancelled": "was cancelled",
+                "Closed": "was approved and later closed", "Closure Requested": "was approved"}.get(status, "was handled")
+        db.query(N).filter(N.obs_ref == permit_no, N.message == f"Work permit {permit_no} awaiting your approval.") \
+            .update({"message": f"Work permit {permit_no} {word} — no action needed.", "is_read": True},
+                    synchronize_session=False)
+    db.commit()
+
+
 # ── Lookups ──────────────────────────────────────────────────────────────────
 def _issue_date_expr():
     """A permit's issue date: its issued date, else the date it was approved.
@@ -574,11 +602,12 @@ def _permit_base_query(db: Session, user: models.User, scope: Optional[str],
     if scope == "mine":
         q = q.filter(models.WorkPermit.created_by == user.id)
     elif scope == "to_approve":
-        q = q.filter(or_(
-            models.WorkPermit.pic_user_id == user.id,
-            models.WorkPermit.pso_user_id == user.id,
-            models.WorkPermit.eic_user_id == user.id,
-        ))
+        W = models.WorkPermit
+        q = q.filter(
+            or_(W.pic_user_id == user.id, W.pso_user_id == user.id, W.eic_user_id == user.id),
+            # Only permits still waiting for an approver — not ones already approved / closed.
+            or_(W.status.in_(("Pending Approval", "Closure Requested")), W.extension_status == "Requested"),
+        )
     if issued_on:
         q = q.filter(_issue_date_expr() == issued_on)   # same rule as the dashboard KPI
     if issued_from:
@@ -939,6 +968,7 @@ def approve_permit(permit_id: int, db: Session = Depends(get_db), user: models.U
     p.approver_role = user.role
     p.approved_at = datetime.now()
     _append_history(p, "approved", user)
+    _settle_approval_notices(db, p, f"was approved by {user.name} ({user.role})")
     _inapp(db, [p.created_by], p, f"Work permit {p.permit_no} was approved by {user.name} ({user.role}).")
     db.commit()
     _notify(p.id, "approved", user.name)
@@ -957,6 +987,7 @@ def decline_permit(permit_id: int, body: DeclineBody, db: Session = Depends(get_
     p.status = "Declined"
     p.decline_reason = body.reason
     _append_history(p, "declined", user, body.reason or "")
+    _settle_approval_notices(db, p, f"was declined by {user.name}")
     _inapp(db, [p.created_by], p, f"Work permit {p.permit_no} was declined by {user.name}.")
     db.commit()
     _notify(p.id, "declined", user.name)
@@ -977,6 +1008,7 @@ def cancel_permit(permit_id: int, body: CancelBody, db: Session = Depends(get_db
     p.cancelled_by = user.id
     p.cancelled_at = datetime.now()
     _append_history(p, "cancelled", user, body.reason or "")
+    _settle_approval_notices(db, p, f"was cancelled by {user.name}")
     _inapp(db, [p.created_by, p.pic_user_id, p.pso_user_id, p.eic_user_id], p, f"Work permit {p.permit_no} was cancelled by {user.name}.")
     db.commit()
     _notify(p.id, "cancelled", user.name)
