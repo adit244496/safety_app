@@ -23,9 +23,13 @@ const AGEING_OPTIONS: MSOption[] = [
 
 function calcAgeingDays(obs: any): number | null {
   if (!obs.target_date_actual) return null
-  const target = new Date(obs.target_date_actual)
-  const end = obs.closed_at ? new Date(obs.closed_at) : new Date()
-  return Math.floor((end.getTime() - target.getTime()) / 86_400_000)
+  // Whole calendar days from the target date to the closing date (or today, while
+  // still open) — the same rule the server uses for the Ageing filter.
+  const now = new Date()
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const end = obs.closed_at ? String(obs.closed_at).slice(0, 10) : today
+  const days = (Date.parse(end) - Date.parse(String(obs.target_date_actual).slice(0, 10))) / 86_400_000
+  return Number.isNaN(days) ? null : Math.round(days)
 }
 
 function fmtAgeing(days: number | null): string {

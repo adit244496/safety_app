@@ -347,9 +347,9 @@ def generate_ai_summary(mom_id: int, db: Session = Depends(get_db), user: models
 
     try:
         summary = ai_service.summarize_minutes(source, db, images=images)
-    except Exception:
+    except Exception as exc:
         logger.exception("AI summary failed for meeting minutes %s", mom_id)
-        raise HTTPException(502, "Failed to generate the AI summary. Please try again.")
+        raise HTTPException(502, ai_service.friendly_error(exc))
 
     m.ai_summary = summary
     m.ai_summary_at = datetime.now()

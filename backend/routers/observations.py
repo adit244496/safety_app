@@ -10,7 +10,7 @@ import logging
 import ai_service
 from difflib import get_close_matches
 from types import SimpleNamespace
-from sqlalchemy.orm import Session, object_session
+from sqlalchemy.orm import Session, object_session, selectinload
 from sqlalchemy import func, extract, case, nullslast, and_, or_, cast, String
 from datetime import datetime, date, timedelta
 from database import get_db, SessionLocal
@@ -198,6 +198,9 @@ def obs_to_dict(obs: models.Observation, db: Session) -> dict:
         "ai_summary_by_name": obs.ai_summary_user.name if obs.ai_summary_user else None,
         "status": effective_status(obs.status, obs.target_date_actual, obs.closed_at),
         "stored_status": obs.status,
+        # Days past the target date (to closure, or today while open) — the dashboard's
+        # Ageing rule, so the tracker's Delay column always matches it.
+        "ageing_days": _days_aging(obs.target_date_actual, obs.closed_at, date.today()),
         "created_by": obs.created_by,
         "created_by_name": obs.creator.name if obs.creator else None,
         "created_at": obs.created_at.isoformat() if obs.created_at else None,
@@ -1464,9 +1467,15 @@ def get_report_data(
         q = q.filter(models.Observation.root_cause_category_id.in_(root_cause_category_id))
     if root_cause_specific_id:
         q = q.filter(models.Observation.root_cause_specific_id.in_(root_cause_specific_id))
+    # Every matching observation — the tracker must agree with the dashboard counts,
+    # so no row cap. Related rows are loaded in bulk to keep large reports fast.
+    O = models.Observation
     obs_list = (
-        q.order_by(models.Observation.obs_date.asc(), models.Observation.observation_id.asc())
-        .limit(200)
+        q.options(*[selectinload(getattr(O, rel)) for rel in (
+            "project", "building", "floor", "core_concern", "specific_concern",
+            "root_cause_category", "root_cause_specific", "violation", "target_date",
+            "creator", "contractor", "eic_user", "ai_summary_user")])
+        .order_by(O.obs_date.asc(), O.observation_id.asc(), O.id.asc())
         .all()
     )
     return [obs_to_dict(o, db) for o in obs_list]
@@ -1508,8 +1517,8 @@ def generate_ai_summary(obs_id: str, db: Session = Depends(get_db), user: models
     try:
         summary = ai_service.generate_summary(obs, obs_to_dict(obs, db), db)
     except Exception as exc:
-        logger.error("AI summary generation failed for %s: %s", obs.observation_id, exc)
-        raise HTTPException(502, "Failed to generate the AI summary. Please try again.")
+        logger.exception("AI summary generation failed for %s", obs.observation_id)
+        raise HTTPException(502, ai_service.friendly_error(exc))
 
     obs.ai_summary = summary
     obs.ai_summary_at = datetime.now()

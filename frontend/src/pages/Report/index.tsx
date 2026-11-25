@@ -121,6 +121,8 @@ function computeTrackerStatus(obs: any): TrackerStatus {
 // Days past the target date (until closure, or today while open). Null = not applicable.
 function computeDelay(obs: any): number | null {
   if (obs.status === 'Positive Approach') return null
+  // Same number the dashboard's Ageing chart uses (worked out on the server).
+  if (obs.target_date_actual && typeof obs.ageing_days === 'number') return Math.max(0, obs.ageing_days)
   const deadline = trackerDeadline(obs)
   if (!deadline) return null
   const end = CLOSED_STATUSES.includes(obs.status) ? new Date(obs.closed_at || obs.updated_at || Date.now()) : new Date()

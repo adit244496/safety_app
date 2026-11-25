@@ -131,16 +131,55 @@ def _image_raw(obs, db) -> list:
     )
     for img in images:
         ext = os.path.splitext(img.file_path or "")[1].lower()
-        mt = _MEDIA_TYPES.get(ext)
-        path = os.path.join(UPLOAD_DIR, img.file_path)
-        if not mt or not os.path.exists(path):
+        path = os.path.join(UPLOAD_DIR, img.file_path or "")
+        if ext not in _MEDIA_TYPES or not os.path.exists(path):
             continue
         try:
-            with open(path, "rb") as f:
-                out.append((mt, base64.standard_b64encode(f.read()).decode("utf-8")))
-        except OSError as exc:
+            out.append(("image/jpeg", base64.standard_b64encode(_shrink(path)).decode("utf-8")))
+        except Exception as exc:  # unreadable / corrupt photo — summarise without it
             logger.warning("Could not read image %s for AI summary: %s", img.file_path, exc)
     return out
+
+
+# Phone photos are often 4-10 MB; the AI services refuse images over ~5 MB.
+MAX_SIDE = 1568
+
+
+def _shrink(path: str) -> bytes:
+    """Return the photo as a JPEG no larger than MAX_SIDE on its longest side."""
+    import io
+    from PIL import Image, ImageOps
+    with Image.open(path) as im:
+        im = ImageOps.exif_transpose(im)
+        if im.mode != "RGB":
+            im = im.convert("RGB")
+        im.thumbnail((MAX_SIDE, MAX_SIDE))
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=85)
+        return buf.getvalue()
+
+
+def friendly_error(exc: Exception) -> str:
+    """Turn an AI provider error into a message the user can act on."""
+    status = getattr(exc, "status_code", None)
+    raw = str(getattr(exc, "message", "") or exc)
+    low = raw.lower()
+    name = type(exc).__name__
+    if "credit balance" in low or "insufficient_quota" in low or "billing" in low:
+        return "The AI account has no credit left. Add credit to the AI account, then try again."
+    if status in (401, 403):
+        return "The AI API key was rejected. Check the key in Admin → AI Summary."
+    if status == 404:
+        return "The selected AI model is not available. Pick another model in Admin → AI Summary."
+    if status == 429:
+        return "The AI service is busy or the account limit was reached. Try again in a minute."
+    if status and status >= 500:
+        return "The AI service is temporarily down. Try again in a few minutes."
+    if "Connection" in name or "Timeout" in name:
+        return "The server could not reach the AI service. Check the server's internet access."
+    if status == 400:
+        return "The AI service refused the request: " + raw[:200]
+    return "Failed to generate the AI summary: " + raw[:200]
 
 
 def _complete(provider: str, api_key: str, model: str, system: str, text: str,
