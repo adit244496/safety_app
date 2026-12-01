@@ -218,6 +218,7 @@ export default function WorkPermits() {
                   <th className="text-left px-4 py-3 font-semibold">Approvers</th>
                   <th className="text-left px-4 py-3 font-semibold">Status</th>
                   <th className="text-left px-4 py-3 font-semibold">Created</th>
+                  <th className="text-left px-4 py-3 font-semibold">Name of Contractor</th>
                   <th className="w-8"></th>
                 </tr>
               </thead>
@@ -235,6 +236,7 @@ export default function WorkPermits() {
                     </td>
                     <td className="px-4 py-3"><PermitStatusBadge status={p.status} /></td>
                     <td className="px-4 py-3 text-gray-500 whitespace-nowrap">{fmtDate(p.created_at)}</td>
+                    <td className="px-4 py-3 text-gray-600 min-w-[140px]">{p.contractor_name || '—'}</td>
                     <td className="px-4 py-3 text-gray-300"><ChevronRight className="w-4 h-4" /></td>
                   </tr>
                 ))}

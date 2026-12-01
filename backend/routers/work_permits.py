@@ -161,6 +161,10 @@ def permit_to_dict(p: models.WorkPermit) -> dict:
         "history": _load(p.history, []),
         "created_by": p.created_by,
         "created_by_name": p.creator.name if p.creator else None,
+        # The contractor doing the work: whoever raised the permit when that is a contractor,
+        # otherwise (raised by PSO / SuperAdmin) the receiver it was issued to.
+        "contractor_name": (p.creator.name if p.creator and p.creator.role == "Contractor"
+                            else p.receiver_name or (p.creator.name if p.creator else None)),
         "created_by_email": p.creator.email if p.creator else None,
         "created_by_mobile": p.creator.mobile if p.creator else None,
         "created_at": p.created_at.isoformat() if p.created_at else None,

@@ -10,7 +10,7 @@ import {
 import {
   ClipboardList, AlertTriangle, CheckCircle,
   TrendingUp, ArrowUpRight, Hourglass, SlidersHorizontal, X, ChevronDown, ChevronRight, Clock, Download, ThumbsUp,
-  Users, FileCheck2, HardHat, GraduationCap, ShieldCheck, Siren, HeartPulse, Stethoscope, Megaphone, ClipboardCheck, Activity,
+  Users, FileCheck2, HardHat, GraduationCap, ShieldCheck, Siren, HeartPulse, Stethoscope, Megaphone, ClipboardCheck, Activity, Info,
 } from 'lucide-react'
 import ExcelJS from 'exceljs'
 import { generateDashboardPdf } from '../lib/printPdf'
@@ -27,7 +27,7 @@ const STATUS_COLORS: Record<string, string> = {
 const RISK_COLORS: Record<string, string> = { Low: '#10b981', Medium: '#f59e0b', High: '#f43f5e' }
 
 // Dashboard display names for statuses; the backend values are unchanged.
-const STATUS_DISPLAY: Record<string, string> = { 'Positive Approach': 'Praiseworthy Observation', 'Overdue': 'Open & Overdue' }
+const STATUS_DISPLAY: Record<string, string> = { 'Positive Approach': 'Praiseworthy Observation', 'Overdue': 'Open & Overdue', 'Open': 'Open on Track', 'Closed': 'Closed on Time' }
 const displayStatus = (s: string) => STATUS_DISPLAY[s] || s
 
 const PRIORITY_OPTIONS: MSOption[] = [
@@ -270,6 +270,8 @@ export default function Dashboard() {
   }))
 
   const [viewMode, setViewMode] = useState<'monthly' | 'quarterly'>('monthly')
+  const [showAllObservers, setShowAllObservers] = useState(false)
+  const [observerSearch, setObserverSearch] = useState('')
 
   const quarterData = useMemo(() => {
     // Fiscal year starts in April (India). Apr-Jun = Qtr I, Jul-Sep = Qtr II,
@@ -301,10 +303,10 @@ export default function Dashboard() {
 
   const cards = [
     { label: 'Total Observations', status: null,                 value: data?.total ?? 0,                          icon: ClipboardList, bg: 'bg-indigo-50',  color: 'text-indigo-600',  border: 'border-indigo-100'  },
-    { label: 'Open',               status: 'Open',               value: statusCounts['Open'] ?? 0,                 icon: AlertTriangle, bg: 'bg-rose-50',    color: 'text-rose-600',    border: 'border-rose-100'    },
+    { label: 'Open on Track',      status: 'Open',               value: statusCounts['Open'] ?? 0,                 icon: AlertTriangle, bg: 'bg-rose-50',    color: 'text-rose-600',    border: 'border-rose-100'    },
     { label: 'Open & Overdue',     status: 'Overdue',            value: statusCounts['Overdue'] ?? 0,              icon: Hourglass,     bg: 'bg-amber-50',   color: 'text-amber-600',   border: 'border-amber-100'   },
     { label: 'Partially Closed',   status: 'Partially Closed',   value: statusCounts['Partially Closed'] ?? 0,     icon: Clock,         bg: 'bg-lime-50',    color: 'text-lime-600',    border: 'border-lime-100'    },
-    { label: 'Closed',             status: 'Closed',             value: statusCounts['Closed'] ?? 0,               icon: CheckCircle,   bg: 'bg-emerald-50', color: 'text-emerald-600', border: 'border-emerald-100' },
+    { label: 'Closed on Time',     status: 'Closed',             value: statusCounts['Closed'] ?? 0,               icon: CheckCircle,   bg: 'bg-emerald-50', color: 'text-emerald-600', border: 'border-emerald-100' },
     { label: 'Overdue & Closed',   status: 'Overdue & Closed',   value: statusCounts['Overdue & Closed'] ?? 0,     icon: CheckCircle,   bg: 'bg-orange-50',  color: 'text-orange-600',  border: 'border-orange-100'  },
     { label: 'Praiseworthy Observation', status: 'Positive Approach', value: statusCounts['Positive Approach'] ?? 0, icon: ThumbsUp,   bg: 'bg-amber-50',    color: 'text-[#B8860B]',   border: 'border-amber-100'    },
     { label: 'Unresolved & Closed', status: 'Unresolved & Closed', value: statusCounts['Unresolved & Closed'] ?? 0, icon: AlertTriangle, bg: 'bg-violet-50',  color: 'text-violet-600',  border: 'border-violet-100'  },
@@ -394,7 +396,7 @@ export default function Dashboard() {
 
     // Sheet 2 – Trend
     const ws2 = wb.addWorksheet(viewMode === 'quarterly' ? 'Quarterly Trend' : 'Monthly Trend')
-    const trendCols = ['Period', 'Open', 'Open & Overdue', 'Under Review', 'Partially Closed', 'Closed', 'Praiseworthy Observation', 'Unresolved & Closed', 'Total']
+    const trendCols = ['Period', 'Open on Track', 'Open & Overdue', 'Under Review', 'Partially Closed', 'Closed on Time', 'Praiseworthy Observation', 'Unresolved & Closed', 'Total']
     ws2.columns = trendCols.map((h, i) => ({ header: h, width: i === 0 ? 16 : 14 }))
     addHeaderRow(ws2, trendCols, 'FF4F46E5')
     trendData.forEach((d: any, i) => {
@@ -1055,7 +1057,15 @@ export default function Dashboard() {
               const agingTotal = agingPie.reduce((s, d) => s + d.value, 0)
               return (
                 <div id="dash-aging-donut" className="card flex flex-col">
-                  <h2 className="font-semibold text-gray-900 mb-1">Ageing Distribution</h2>
+                  <h2 className="font-semibold text-gray-900 mb-1 flex items-center gap-1.5 flex-wrap">Ageing Distribution
+                    <span className="text-xs font-normal text-gray-500">(Considering closed and open observations)</span>
+                    <span className="relative group inline-flex" tabIndex={0} title="Includes both open and closed observations. To see the ageing of only open or only closed items, choose them in the Status filter at the top of the dashboard.">
+                      <Info className="w-3.5 h-3.5 text-gray-400 cursor-help" />
+                      <span className="pointer-events-none absolute left-1/2 -translate-x-1/2 top-full mt-1.5 w-60 rounded-lg bg-gray-900 text-white text-[11px] font-normal leading-snug px-2.5 py-2 shadow-lg opacity-0 group-hover:opacity-100 group-focus:opacity-100 transition-opacity z-50">
+                        Includes both open and closed observations. To see the ageing of only open or only closed items, choose them in the Status filter at the top of the dashboard.
+                      </span>
+                    </span>
+                  </h2>
                   <p className="text-[10px] text-gray-400 mb-3">Days past target rectification date</p>
                   {agingPie.length > 0 ? (
                     <>
@@ -1185,7 +1195,57 @@ export default function Dashboard() {
                 <Users className="w-4 h-4 text-indigo-600" />
                 <h2 className="font-semibold text-gray-900">Top Observers</h2>
                 <span className="text-xs text-slate-400 ml-1">(by number of observations)</span>
+                {(details?.topObservers?.length ?? 0) > 5 && (
+                  <button onClick={() => { setObserverSearch(''); setShowAllObservers(true) }}
+                    className="ml-auto text-xs font-medium text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-100 px-2.5 py-1 rounded-lg transition-colors whitespace-nowrap">
+                    View all ({details.topObservers.length})
+                  </button>
+                )}
               </div>
+              {showAllObservers && (() => {
+                const all: any[] = details?.topObservers || []
+                const q = observerSearch.trim().toLowerCase()
+                const rows = all.map((o, i) => ({ ...o, rank: i + 1 })).filter(o => !q || String(o.observer_name).toLowerCase().includes(q))
+                const total = all.reduce((n, o) => n + (o.count || 0), 0)
+                return (
+                  <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => setShowAllObservers(false)}>
+                    <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[85vh] flex flex-col" onClick={e => e.stopPropagation()}>
+                      <div className="flex items-center gap-2 px-5 py-4 border-b border-gray-100">
+                        <Users className="w-4 h-4 text-indigo-600" />
+                        <h3 className="font-semibold text-gray-900">All Observers</h3>
+                        <span className="text-xs text-slate-400">{all.length} observers · {total} observations</span>
+                        <button onClick={() => setShowAllObservers(false)} className="ml-auto p-1 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100" aria-label="Close">
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <div className="px-5 pt-3">
+                        <input value={observerSearch} onChange={e => setObserverSearch(e.target.value)} placeholder="Search observer…" autoFocus
+                          className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:ring-1 focus:ring-indigo-400" />
+                      </div>
+                      <div className="overflow-y-auto px-5 py-3">
+                        {rows.length === 0 ? (
+                          <p className="text-sm text-slate-400 py-6 text-center">No observer matches “{observerSearch}”.</p>
+                        ) : (
+                          <table className="w-full text-sm">
+                            <thead className="text-xs text-gray-500 uppercase tracking-wide">
+                              <tr><th className="text-left py-2 w-12">#</th><th className="text-left py-2">Observer</th><th className="text-right py-2">Observations</th></tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100">
+                              {rows.map(o => (
+                                <tr key={o.observer_name}>
+                                  <td className="py-2 text-slate-500">{o.rank}</td>
+                                  <td className="py-2 font-medium text-slate-900">{o.observer_name}</td>
+                                  <td className="py-2 text-right text-slate-700">{o.count}</td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )
+              })()}
               {!details?.topObservers?.length ? (
                 <p className="text-sm text-slate-400 py-6 text-center">No observer data for the selected range.</p>
               ) : (

@@ -966,7 +966,7 @@ export default function ObservationDetail() {
                     onChange={e => setNewStatus(e.target.value)}
                   >
                     {['Open', 'Overdue', 'Under Review', 'Partially Closed', 'Closed', 'Positive Approach', 'Unresolved & Closed'].map(s => (
-                      <option key={s} value={s}>{statusLabel(s)}</option>
+                      <option key={s} value={s}>{s === 'Overdue' ? statusLabel(s) : s}</option>
                     ))}
                   </select>
                   <button

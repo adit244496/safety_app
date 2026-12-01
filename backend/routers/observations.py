@@ -684,7 +684,7 @@ def stats_details(
         observer_rows = observer_rows.filter(*conditions)
     observer_rows = observer_rows.group_by(
         func.coalesce(models.Observation.observer_name, models.User.name)
-    ).order_by(func.count().desc()).limit(10).all()
+    ).order_by(func.count().desc(), func.coalesce(models.Observation.observer_name, models.User.name)).all()   # all observers — the dashboard shows the top 5 and a View all list
 
     def build_summary(rows, label_fields):
         return [

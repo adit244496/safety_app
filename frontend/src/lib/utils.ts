@@ -66,7 +66,8 @@ export const calcRisk = (s: number, p: number) => {
 }
 
 // Display name for a status; the stored value is unchanged.
-export const statusLabel = (s?: string | null) => (s === 'Overdue' ? 'Open & Overdue' : s || '')
+export const statusLabel = (s?: string | null) =>
+  s === 'Overdue' ? 'Open & Overdue' : s === 'Open' ? 'Open on Track' : s === 'Closed' ? 'Closed on Time' : s || ''
 
 export const STATUSES = ['Draft', 'Open', 'Overdue', 'Under Review', 'Partially Closed', 'Closed', 'Overdue & Closed', 'Positive Approach', 'Unresolved & Closed']
 export const ROLES = ['SuperAdmin', 'Admin', 'PIC', 'EIC', 'HO', 'PSO', 'Contractor', 'Observer']

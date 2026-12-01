@@ -506,7 +506,7 @@ export default function ObservationForm() {
         <div className="flex items-center gap-2">
           {isEdit && (
             <select className="select flex-1 sm:flex-none sm:w-auto text-sm py-1.5" value={form.status} onChange={e => setStatus(e.target.value)}>
-              {STATUSES.map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
+              {STATUSES.map(s => <option key={s} value={s}>{s === 'Overdue' ? statusLabel(s) : s}</option>)}
             </select>
           )}
           <button type="button" onClick={() => navigate(-1)} className="btn-secondary btn-sm flex-1 sm:flex-none justify-center">
